@@ -1,0 +1,18 @@
+[package]
+name = "optical-bench-3d"
+version = "0.1.0"
+description = "Thin Lens Imaging 3D Virtual Optical Bench"
+authors = ["Group 2"]
+edition = "2021"
+
+[lib]
+name = "optical_bench_3d_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
