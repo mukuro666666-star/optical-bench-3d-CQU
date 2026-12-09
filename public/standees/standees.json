@@ -1,20 +1,20 @@
 [
   {
     "id": "member1",
-    "name": "组员 A（待放照片）",
+    "name": "第 2 组 · 主创",
     "role": "实验设计与光学仿真",
     "imageUrl": "/standees/member1.png",
-    "positionMm": [220, -360],
-    "rotationYDeg": 16,
-    "heightMm": 380
+    "positionMm": [640, -390],
+    "rotationYDeg": 4,
+    "heightMm": 420
   },
   {
     "id": "member2",
     "name": "组员 B（待放照片）",
     "role": "3D 建模与器材还原",
     "imageUrl": "/standees/member2.png",
-    "positionMm": [640, -400],
-    "rotationYDeg": 5,
+    "positionMm": [220, -360],
+    "rotationYDeg": 16,
     "heightMm": 380
   },
   {

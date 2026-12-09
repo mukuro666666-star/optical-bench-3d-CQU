@@ -73,17 +73,19 @@ const defaults: TeamStandeeSpec[] = ["实验设计", "器材建模", "数据分�
   }),
 );
 async function portrait(spec: TeamStandeeSpec, signal: AbortSignal) {
-  const ctx = surface(256, 384);
+  const pw = 512,
+    ph = 768;
+  const ctx = surface(pw, ph);
   if (spec.imageUrl) {
     try {
       const response = await fetch(spec.imageUrl, { signal });
       if (!response.ok) throw Error();
       const bitmap = await createImageBitmap(await response.blob());
-      const scale = Math.min(256 / bitmap.width, 384 / bitmap.height);
+      const scale = Math.min(pw / bitmap.width, ph / bitmap.height);
       ctx.drawImage(
         bitmap,
-        (256 - bitmap.width * scale) / 2,
-        384 - bitmap.height * scale,
+        (pw - bitmap.width * scale) / 2,
+        ph - bitmap.height * scale,
         bitmap.width * scale,
         bitmap.height * scale,
       );
@@ -93,6 +95,8 @@ async function portrait(spec: TeamStandeeSpec, signal: AbortSignal) {
       /* Use the labeled stock portrait when an image is absent. */
     }
   }
+  ctx.save();
+  ctx.scale(2, 2);
   ctx.lineWidth = 8;
   ctx.strokeStyle = "#faf7eb";
   ctx.fillStyle = "#4e6b78";
@@ -115,6 +119,7 @@ async function portrait(spec: TeamStandeeSpec, signal: AbortSignal) {
   ctx.fillText(spec.name, 128, 291, 202);
   ctx.font = "19px sans-serif";
   ctx.fillText(spec.role, 128, 329, 195);
+  ctx.restore();
   return ctx;
 }
 
@@ -136,21 +141,23 @@ export async function loadStandees(group: T.Group, signal: AbortSignal) {
       w = (h * 2) / 3,
       depth = world(5);
     const stand = new T.Group();
-    const pixels = ctx.getImageData(0, 0, 256, 384).data;
+    const cw = ctx.canvas.width,
+      ch = ctx.canvas.height;
+    const pixels = ctx.getImageData(0, 0, cw, ch).data;
     const left: T.Vector2[] = [],
       right: T.Vector2[] = [];
-    for (let row = 0; row < 384; row += 2) {
-      let lo = 256,
+    for (let row = 0; row < ch; row += 4) {
+      let lo = cw,
         hi = -1;
-      for (let x = 0; x < 256; x++)
-        if (pixels[(row * 256 + x) * 4 + 3] >= 128) {
+      for (let x = 0; x < cw; x++)
+        if (pixels[(row * cw + x) * 4 + 3] >= 128) {
           lo = Math.min(lo, x);
           hi = x;
         }
       if (hi >= lo) {
-        left.push(new T.Vector2((lo / 256 - 0.5) * w, (1 - row / 384) * h));
+        left.push(new T.Vector2((lo / cw - 0.5) * w, (1 - row / ch) * h));
         right.push(
-          new T.Vector2(((hi + 1) / 256 - 0.5) * w, (1 - row / 384) * h),
+          new T.Vector2(((hi + 1) / cw - 0.5) * w, (1 - row / ch) * h),
         );
       }
     }
