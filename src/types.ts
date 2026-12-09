@@ -78,6 +78,24 @@ export interface BenchComponent {
   gratingPitchMm?: number;
 }
 
+/** 3D 场景背景风格模式（默认明亮实验室写实风，可一键切换白底工程网格或深色暗室） */
+export type BackgroundMode = "lab" | "cad_grid" | "dark";
+
+/** 实验室写实背景下的小组成员人形纸板立牌配置 */
+export interface TeamStandeeSpec {
+  id: string;
+  name: string;
+  role: string;
+  /** 图片相对路径，例如 "/standees/member1.png"（未放照片时自动用占位纸板立牌） */
+  imageUrl: string;
+  /** 摆放位置 [xMm, zMm]（围绕在实验台后方与侧方，不遮挡正面操作） */
+  positionMm: [number, number];
+  /** 朝向偏角 (deg) */
+  rotationYDeg: number;
+  /** 立牌高度 (mm)，默认约 380 mm */
+  heightMm: number;
+}
+
 /** 整个实验台的完整状态（唯一数据源） */
 export interface BenchState {
   /** 光具座导轨总长 (mm)，支持 1000 / 1200 / 1500 / 2000 */
@@ -86,10 +104,14 @@ export interface BenchState {
   components: BenchComponent[];
   /** 当前选中的器材 ID */
   selectedId: string | null;
-  /** 是否在 3D 场景中显示发光光线束 */
+  /** 是否在 3D 场景中显示光线束 */
   showRays: boolean;
   /** 光线密度预设 */
   rayDensity: "low" | "medium" | "high";
+  /** 当前背景与界面主题模式：默认 lab（明亮实验室写实） */
+  backgroundMode: BackgroundMode;
+  /** 在 lab 写实背景下是否显示小组成员纸板立牌 */
+  showStandees: boolean;
   /** 放大观察弹窗当前查看的目标（null 表示关闭） */
   observerModal: ObserverTarget | null;
 }
@@ -287,6 +309,8 @@ export interface BenchActions {
   updateComponent(id: string, patch: Partial<BenchComponent>): void;
   setShowRays(show: boolean): void;
   setRayDensity(density: "low" | "medium" | "high"): void;
+  setBackgroundMode(mode: BackgroundMode): void;
+  setShowStandees(show: boolean): void;
   openObserver(target: ObserverTarget | null): void;
   loadStarterLayout(layout: "empty" | "single_convex" | "autocollimation" | "microscope_base" | "telescope_base"): void;
   subscribe(listener: (state: BenchState, optics: OpticsResult) => void): () => void;

@@ -12,6 +12,8 @@ describe("optics engine baseline contract", () => {
       selectedId: null,
       showRays: true,
       rayDensity: "medium",
+      backgroundMode: "lab",
+      showStandees: true,
       observerModal: null
     };
     const result = evaluateOptics(state);

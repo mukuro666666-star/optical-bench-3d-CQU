@@ -23,6 +23,8 @@ function createBenchStore(): BenchActions {
     selectedId: null,
     showRays: true,
     rayDensity: "medium",
+    backgroundMode: "lab",
+    showStandees: true,
     observerModal: null
   };
   state.selectedId = state.components[1]?.id ?? null;
@@ -112,6 +114,14 @@ function createBenchStore(): BenchActions {
     },
     setRayDensity(density: "low" | "medium" | "high") {
       state.rayDensity = density;
+      notify();
+    },
+    setBackgroundMode(mode) {
+      state.backgroundMode = mode;
+      notify();
+    },
+    setShowStandees(show: boolean) {
+      state.showStandees = show;
       notify();
     },
     openObserver(target: ObserverTarget | null) {
