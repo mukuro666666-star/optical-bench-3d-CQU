@@ -18,7 +18,8 @@ export function release(root: T.Object3D) {
     for (const m of Array.isArray(o.material) ? o.material : [o.material]) {
       materials.add(m);
       for (const value of Object.values(m))
-        if (value instanceof T.Texture) textures.add(value);
+        if (value instanceof T.Texture && value.userData?.ownedByScene)
+          textures.add(value);
     }
   });
   textures.forEach((t) => t.dispose());
@@ -36,6 +37,7 @@ function surface(w: number, h: number) {
 function texture(ctx: CanvasRenderingContext2D) {
   const map = new T.CanvasTexture(ctx.canvas);
   map.colorSpace = T.SRGBColorSpace;
+  map.userData.ownedByScene = true;
   return map;
 }
 export function tabletop() {
@@ -209,8 +211,12 @@ export function projection(mesh: T.Group, c: BenchComponent) {
     }),
   );
   face.rotation.y = -Math.PI / 2;
+  const screenFace = mesh.getObjectByName("screen_projection_face");
+  const projX = screenFace
+    ? screenFace.position.x - world(0.35)
+    : -world(c.kind === "white_screen" ? 3.2 : 2.7);
   face.position.set(
-    -world(c.kind === "white_screen" ? 3.2 : 2.7),
+    projX,
     world(OPTICAL_AXIS_Y_MM + c.heightOffsetMm),
     world(c.lateralOffsetMm),
   );
