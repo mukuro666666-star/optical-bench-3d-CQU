@@ -1,29 +1,29 @@
 [
   {
+    "id": "member2",
+    "name": "第 2 组 · 成员",
+    "role": "实验设计与光学验证",
+    "imageUrl": "/standees/member2.png",
+    "positionMm": [210, -410],
+    "rotationYDeg": 18,
+    "heightMm": 410
+  },
+  {
     "id": "member1",
     "name": "第 2 组 · 主创",
-    "role": "实验设计与光学仿真",
+    "role": "仿真总控与系统整合",
     "imageUrl": "/standees/member1.png",
-    "positionMm": [640, -390],
-    "rotationYDeg": 4,
+    "positionMm": [750, -450],
+    "rotationYDeg": 0,
     "heightMm": 420
   },
   {
-    "id": "member2",
-    "name": "组员 B（待放照片）",
-    "role": "3D 建模与器材还原",
-    "imageUrl": "/standees/member2.png",
-    "positionMm": [220, -360],
-    "rotationYDeg": 16,
-    "heightMm": 380
-  },
-  {
     "id": "member3",
-    "name": "组员 C（待放照片）",
-    "role": "界面与实验数据分析",
+    "name": "第 2 组 · 成员",
+    "role": "3D 建模与界面交互",
     "imageUrl": "/standees/member3.png",
-    "positionMm": [1080, -370],
-    "rotationYDeg": -14,
-    "heightMm": 380
+    "positionMm": [1260, -410],
+    "rotationYDeg": -18,
+    "heightMm": 410
   }
 ]
