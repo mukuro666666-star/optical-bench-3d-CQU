@@ -11,6 +11,8 @@ export function observeEye(
   far: boolean,
   brightness: number,
   height: number,
+  eyeReliefMm: number,
+  rulerDistanceMm?: number,
 ): EyepieceImageResult | null {
   const lenses = all.filter((c) => lens(c) && (!source || c.xMm > source.xMm));
   const eye = lenses.at(-1);
@@ -63,7 +65,8 @@ export function observeEye(
     spread = C + E * invU,
     footprint = A + B * invU;
   const v = Math.abs(spread) < 1e-12 ? Infinity : -footprint / spread;
-  const angular = Math.abs(footprint) < 1e-12 ? 0 : (D * invU) / footprint;
+  const eyeFootprint = footprint + eyeReliefMm * spread;
+  const angular = Math.abs(eyeFootprint) < 1e-12 ? 0 : (D * invU) / eyeFootprint;
   const transverse = Number.isFinite(v) ? -(B + v * E) * invU : angular;
   const telescope = far && lenses.length >= 2;
   result.instrumentMode = telescope
@@ -88,10 +91,9 @@ export function observeEye(
   } else if (result.instrumentMode === "microscope") {
     result.opticalIntervalMm = length - fo - fe;
     result.theoryMagnification = (-D * result.opticalIntervalMm) / (fo * fe);
-    result.blurMetric = Math.abs(1 + D / v);
-    result.hasRulerComparison =
-      all.some((c) => c.kind === "half_mirror" && !c.blocked) &&
-      all.some((c) => c.kind === "steel_ruler");
+    result.blurMetric = Math.abs(1 - D / (eyeReliefMm - v));
+    result.hasRulerComparison = rulerDistanceMm !== undefined;
+    result.rulerDistanceMm = rulerDistanceMm;
   } else {
     result.blurMetric = v < 0 ? Math.max(0, D / -v - 1) : 0;
     if (result.instrumentMode === "real_in_air")
@@ -114,5 +116,7 @@ export function observeEye(
   result.statusDetail = result.isClear
     ? "已合焦，可读取倍率。"
     : "沿导轨微调镜距，使目视图案清晰。";
+  if (result.instrumentMode === "microscope" && Number.isFinite(v) && v < 0)
+    result.statusDetail += ` 眼至虚像 ${(eyeReliefMm - v).toFixed(1)} mm。`;
   return result;
 }

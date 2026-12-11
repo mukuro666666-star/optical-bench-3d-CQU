@@ -31,7 +31,7 @@ export function beams(rays: RaySegment3D[], dark: boolean) {
       ? [0x5ce6ff, 0x6ff7b8, 0x77b7ff, 0xffd166]
       : [0xd6453a, 0xe08b22, 0x2973b8, 0x188a72];
     const color = new T.Color(
-      palette[ray.kind === "reflected" ? 3 : ray.sourceGroup],
+      ray.kind === "aux_reference" ? (dark ? 0xffbc55 : 0xbd720c) : palette[ray.kind === "reflected" ? 3 : ray.sourceGroup],
     ).multiplyScalar(0.5 + 0.5 * ray.intensity);
     const dashed = ray.kind === "virtual_extension";
     const batch = lines[Number(dashed)];

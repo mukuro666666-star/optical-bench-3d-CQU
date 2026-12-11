@@ -28,7 +28,7 @@ export function notebook(host:HTMLElement,a:BenchActions,observation:()=>string,
   function toggle(){drawer.hidden=!drawer.hidden;trigger.setAttribute("aria-expanded",String(!drawer.hidden))}
   trigger.onclick=toggle;
   button(bar,"记录当前导轨与观察",()=>{
-    const s=a.getState(),snapshot=[...s.components].sort((a,b)=>a.xMm-b.xMm).map(c=>c.name+" "+fmt(c.xMm/10)+" cm ("+c.xMm+" mm)").join("；");
+    const s=a.getState(),snapshot=[...s.components].sort((a,b)=>a.xMm-b.xMm).map(c=>(c.rail==="aux"?"副轨 ":"主轨 ")+c.name+" "+fmt(c.xMm/10)+" cm ("+c.xMm+" mm)").join("；");
     if(save([{id:crypto.randomUUID(),timestamp:new Date().toISOString(),railLengthMm:s.railLengthMm,label:label.value,snapshot,observation:s.observerModal?observation():a.getOptics().summaryText,note:note.value},...records])){label.value="";note.value=""}
   });
   button(bar,"导出 CSV",()=>{

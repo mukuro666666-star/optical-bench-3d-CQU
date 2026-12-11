@@ -43,18 +43,19 @@ export function inspector(host:HTMLElement,a:BenchActions,scene:BenchSceneContro
           out.textContent=k==="xMm"?fmt(val/10)+" cm":"";
         });
       }
-      number("导轨位置 · mm","xMm",0,()=>a.getState().railLengthMm,0.05,[-10,-1,-0.5,0.5,1,10]);
+      const auxiliary=c.rail==="aux";
+      const limit=()=>auxiliary?a.getState().auxRailLengthMm:a.getState().railLengthMm;
+      number(auxiliary?"副轨距交点 · mm":"主导轨位置 · mm","xMm",auxiliary?60:0,limit,0.05,[-10,-1,-0.5,0.5,1,10]);
       const fineRow=el("div",host);
       const toggle=button(host,"精调模式 ±0.05 mm",()=>{fine=!fine;fineRow.hidden=!fine;toggle.setAttribute("aria-pressed",String(fine))});
       fineRow.hidden=!fine;toggle.setAttribute("aria-pressed",String(fine));
-      for(const d of [-0.05,0.05])button(fineRow,(d>0?"+":"")+d,()=>patch({xMm:Math.min(a.getState().railLengthMm,Math.max(0,Math.round((current().xMm+d)*100)/100))}));
+      for(const d of [-0.05,0.05])button(fineRow,(d>0?"+":"")+d,()=>patch({xMm:Math.min(limit(),Math.max(auxiliary?60:0,Math.round((current().xMm+d)*100)/100))}));
       number("中心高度偏移 · mm","heightOffsetMm",-35,()=>35,0.5,undefined,[0]);
-      number("横向偏移 · mm","lateralOffsetMm",-30,()=>30,0.5,undefined,[0]);
       if(c.focalLengthMm!==undefined){
         const pos=c.kind==="convex_lens";
         number("焦距 · mm","focalLengthMm",pos?5:-1000,()=>pos?1000:-5,0.5,undefined,pos?[15,25,30,50,100,200]:[-30,-100]);
       }
-      number("有效半径 · mm","radiusMm",1,()=>100,0.5);
+      if(c.kind==="aperture")number("光阑半径 · mm","radiusMm",3,()=>32,0.5);
       function toggleField(k:"lightOn"|"blocked"|"treatAsFarTarget",on:string,off:string){
         const b=button(host,"",()=>patch({[k]:!current()[k]}));
         updates.push(v=>{b.textContent=v[k]?on:off;b.setAttribute("aria-pressed",String(!!v[k]))});
@@ -63,7 +64,12 @@ export function inspector(host:HTMLElement,a:BenchActions,scene:BenchSceneContro
         toggleField("lightOn","LED 已开启","LED 已关闭");
         const pattern=select(host,"物标图案",[["arrow_f","发光 F"],["crosshair","十字叉丝"],["micro_grating","细刻线"]] as const,v=>patch({pattern:v}));
         updates.push(v=>{pattern.value=v.pattern??"arrow_f"});
-        number("物标高度 · mm","objectHeightMm",0.1,()=>50,0.1);
+        const label=el("label",el("section",host),"物标发光孔比例"),value=el("output",label);
+        const scale=el("input",label);scale.type="range";scale.min="0.4";scale.max="2";scale.step="0.05";
+        scale.setAttribute("aria-label","物标发光孔比例");
+        scale.oninput=()=>patch({objectHeightMm:Number((6*scale.valueAsNumber).toFixed(2))});
+        updates.push(v=>{const h=v.objectHeightMm??6;scale.value=String(h/6);value.textContent=fmt(h/6)+"× · "+fmt(h)+" mm"});
+        button(label.parentElement!,"恢复 1×",()=>patch({objectHeightMm:6}));
       }
       if(c.kind==="plane_mirror"){
         number("镜面偏角 · °","tiltDeg",-5,()=>5,0.05,undefined,[0]);
