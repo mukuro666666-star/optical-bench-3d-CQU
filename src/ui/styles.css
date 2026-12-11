@@ -30,3 +30,22 @@ body{margin:0;font:14px/1.5 "Segoe UI","Microsoft YaHei",sans-serif}
 .bench>footer{border-top:1px solid var(--line);font-size:12px;color:var(--muted);padding-block:4px}
 @media(max-width:800px){.bench{grid-template-columns:145px minmax(120px,1fr) 175px}.catalog,.inspector{padding:7px}.bench>header{padding:5px}.bench button{font-size:12px}}
 @media(max-width:580px){.bench{height:auto;min-height:100dvh;grid-template-columns:1fr 1fr;grid-template-rows:auto 52vh auto auto}.bench main{grid-row:2;grid-column:1/-1}.catalog,.inspector{max-height:55vh}.notebook{position:fixed}}
+.bench>header{position:relative;z-index:5}
+.layout-menu,.layout-row{position:relative}
+.layout-panel,.layout-methods{position:absolute;z-index:8;background:var(--panel);border:1px solid var(--line);border-radius:5px;padding:3px;box-shadow:0 7px 22px #08294129}
+.layout-panel{left:0;top:100%;width:max-content;max-width:calc(100vw - 16px)}
+.layout-methods{left:100%;top:-4px;width:max-content;max-width:calc(100vw - 16px)}
+.layout-methods.left{right:100%;left:auto}
+.layout-menu .layout-panel button{display:block;width:100%;border:0;text-align:left;padding:7px 10px}
+.layout-row>button[aria-expanded=true]{color:var(--accent);background:var(--tint)}
+.aux-anchor{white-space:nowrap;color:var(--muted)}
+.bench .aux-anchor input{width:5.5em}
+.optical-hints{position:absolute;z-index:1;top:12px;left:50%;transform:translateX(-50%);width:max-content;max-width:calc(100% - 20px);pointer-events:none;display:grid;justify-items:center;gap:4px}
+.optical-hints>div{max-width:100%;border-radius:14px;border:1px solid #aec3d0;background:#f6fbfff0;color:#193d51;padding:3px 11px;font-size:12px;line-height:1.4;box-shadow:0 2px 7px #132f3b22}
+.optical-hints [data-level=success]{background:#eefaf3ed;border-color:#9fbdae;color:#1c513a}
+.optical-hints [data-level=warning]{background:#fff8e8ef;border-color:#cdb77d;color:#624314}
+.optical-hints span{margin-inline-start:.65em}
+.observer-zoom{margin-top:5px}.bench .observer-zoom output{width:auto;margin-inline-start:auto;color:var(--muted)}
+.observer canvas.pan-view{cursor:grab;touch-action:none}.observer canvas.pan-view:active{cursor:grabbing}
+@media(max-width:800px){.optical-hints>div span{display:none}}
+@media(max-width:585px){.layout-panel{width:min(340px,calc(100vw - 12px));max-height:60vh;overflow:auto}.layout-methods,.layout-methods.left{position:static;width:auto;box-shadow:none;border:0;border-left:2px solid var(--accent);margin:0 4px 4px 10px}}

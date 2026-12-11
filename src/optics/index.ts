@@ -2,10 +2,11 @@ import type {
   BenchComponent as Component,
   BenchState,
   OpticsResult,
+  OpticalHint,
   RaySegment3D,
   ScreenImageResult,
 } from "../types";
-import { center, lens, pencil, trace, type Ray } from "./trace";
+import { center, focal, lens, pencil, trace, withinFace, type Ray } from "./trace";
 import { observeEye } from "./eye";
 
 interface Spot {
@@ -35,7 +36,7 @@ function measure(hits: Ray[], c: Component, weight: number): Spot {
     maxY = Math.max(maxY, dy);
     minZ = Math.min(minZ, dz);
     maxZ = Math.max(maxZ, dz);
-    const onScreen = Math.hypot(dy, dz) <= c.radiusMm + 1e-8;
+    const onScreen = withinFace(c, r);
     if (onScreen) received += r.power;
     inside &&= onScreen;
   }
@@ -55,6 +56,7 @@ function sample(
   height: number,
   far: boolean,
   end: number,
+  outgoing?: Map<string, number[]>,
 ) {
   const p = pencil(source, path, height, far),
     hits: Ray[] = [],
@@ -71,6 +73,11 @@ function sample(
         p.v0 + radius * Math.sin(angle),
       );
       trace(r, path, source, end, (c, hit, reverse) => {
+        if (outgoing && !reverse && lens(c)) {
+          const angles = outgoing.get(c.id) ?? [];
+          angles.push(Math.atan(hit.sy));
+          outgoing.set(c.id, angles);
+        }
         if (c.kind === "plane_mirror") mirror.push({ ...hit });
         if (c.kind === "black_card" || (c.kind === "plane_mirror" && c.blocked))
           blocked = true;
@@ -96,7 +103,10 @@ function sample(
 }
 
 export function evaluateOptics(state: BenchState): OpticsResult {
-  const sorted = [...state.components].sort((a, b) => a.xMm - b.xMm);
+  const sorted = state.components
+    .filter(c => c.rail !== "aux")
+    .map(c => c.lateralOffsetMm ? { ...c, lateralOffsetMm: 0 } : c)
+    .sort((a, b) => a.xMm - b.xMm);
   const led = sorted.find(
     (c) => c.kind === "light_source" && c.lightOn !== false,
   );
@@ -137,12 +147,8 @@ export function evaluateOptics(state: BenchState): OpticsResult {
     for (const h of [0, height]) {
       const p = pencil(source, path, h, far);
       for (let k = 0; k < n; k++) {
-        const angle = ((k - 1) * 2 * Math.PI) / (n - 1) + 0.38;
-        const radius = k ? p.radius * 0.98 : 0;
-        const r = p.launch(
-          p.u0 + radius * Math.cos(angle),
-          p.v0 + radius * Math.sin(angle),
-        );
+        const pupilHeight = (2 * k / (n - 1) - 1) * 0.88 * p.radius;
+        const r = p.launch(p.u0 + pupilHeight, 0);
         const add = (a: Ray, b: Ray, kind: RaySegment3D["kind"]) =>
           rays.push({
             startMm: [a.x, a.y, a.z],
@@ -194,8 +200,12 @@ export function evaluateOptics(state: BenchState): OpticsResult {
     const brightness = (illumination * ((a?.flux ?? 0) + (b?.flux ?? 0))) / 2;
     const fitsOnScreen = !!a?.inside && !!b?.inside;
     const blur = Math.max(a?.diameter ?? 0, b?.diameter ?? 0);
-    const isClear = brightness > 0 && fitsOnScreen && blur <= 0.65;
+    const focus = bottom?.focus;
+    const realFocus = focus !== undefined && Number.isFinite(focus) &&
+      focus > (prefix.filter(lens).at(-1)?.xMm ?? Infinity);
+    const isClear = realFocus && brightness > 0 && blur <= 0.65;
     const m = ((b?.y ?? 0) - (a?.y ?? 0)) / height;
+    const size = Math.abs(Math.abs(m) - 1) < 0.02 ? "等大" : Math.abs(m) > 1 ? "放大" : "缩小";
     screens[c.id] = {
       componentId: c.id,
       componentKind: c.kind,
@@ -203,10 +213,10 @@ export function evaluateOptics(state: BenchState): OpticsResult {
       statusTitle: !brightness
         ? "无光到达"
         : isClear
-          ? "清晰 · " + (m < 0 ? "倒立" : "正立") + "实像"
-          : "离焦或像超出屏幕",
+          ? "清晰 · " + (m < 0 ? "倒立" : "正立") + size + "实像"
+          : "尚未合焦",
       statusDetail: isClear
-        ? "可读取像高和滑座刻度。"
+        ? fitsOnScreen ? "可读取像高和滑座刻度。" : "像较大，可缩小观察窗查看全貌。部分像超出物理屏面。"
         : "检查遮挡，移动像屏并调节共轴高度。",
       centerYmm: a?.y ?? 0,
       centerZmm: a?.z ?? 0,
@@ -276,16 +286,63 @@ export function evaluateOptics(state: BenchState): OpticsResult {
     lateralOffsetMm: 0,
     radiusMm: Infinity,
   };
-  const flux =
-    source && illumination
-      ? sample(source, path, exit, 0, far, end).spot.flux * illumination
-      : 0;
-  const eyepieceImage = observeEye(sorted, source, far, flux, height);
+  const lastLens = path.filter(lens).at(-1);
+  const splitters = sorted.filter(c => c.kind === "half_mirror" &&
+    c.xMm > (lastLens?.xMm ?? -Infinity));
+  const aligned = state.auxRailEnabled ? splitters.find(c =>
+    !c.blocked && Math.abs(c.xMm - state.auxRailAnchorXMm) <= 40) : undefined;
+  const splitter = aligned ?? splitters[0];
+  const eyeX = splitter
+    ? Math.max(splitter.xMm, aligned ? state.auxRailAnchorXMm : splitter.xMm) + 25
+    : lastLens?.xMm ?? end;
+  const outgoing = new Map<string, number[]>();
+  if (source) sample(source, path, exit, 0, far, end, outgoing);
+  const eyePath = path.filter(c => c.xMm <= eyeX);
+  const flux = source && lastLens
+    ? sample(source, eyePath, exit, 0, far, eyeX).spot.flux * illumination : 0;
+  const reference = foldedReference(state, sorted, splitter, eyeX);
+  if (reference && state.showRays) rays.push(...reference.rays);
+  const eyepieceImage = observeEye(sorted, source, far, flux, height,
+    lastLens ? eyeX - lastLens.xMm : 0, reference?.rulerDistanceMm);
   const maxCoaxialOffsetMm = sorted.reduce(
-    (n, c) => Math.max(n, Math.hypot(c.heightOffsetMm, c.lateralOffsetMm)),
-    0,
+    (n, c) => Math.max(n, Math.abs(c.heightOffsetMm)), 0,
   );
+  const hints: OpticalHint[] = [];
+  function hint(id: string, level: OpticalHint["level"], title: string, detail: string) {
+    hints.push({ id, level, title, detail });
+  }
+  if (returnImage?.blockedByCard) {
+    hint("blocked-return", "info", "黑纸遮挡复核生效", "平面镜回像已消失。");
+  } else if (returnImage?.isAutocollimated && returnImage.isClear &&
+    Math.abs(returnImage.magnification + 1) < 0.05) {
+    hint("autocollimation", "success", "自准直法已合焦",
+      path.filter(lens).length === 1 ? "当前物距 u ≈ f，回像倒立等大。" : "透镜组出射平行光，回像倒立等大。");
+  }
+  if (eyepieceImage?.isClear) {
+    const eye = eyepieceImage;
+    if (eye.instrumentMode === "microscope" && eye.hasRulerComparison &&
+      Math.abs((eye.opticalIntervalMm ?? 0) - 160) <= 3 &&
+      Math.abs((eye.rulerDistanceMm ?? 0) - 250) <= 15)
+      hint("microscope", "success", "显微镜双尺对准", "光学间隔约 160 mm，虚像和折光钢尺均接近明视距离。");
+    if (eye.instrumentMode === "kepler" || eye.instrumentMode === "galileo")
+      hint("telescope", "success", "望远镜已合焦", "镜筒间距与目标距离匹配，可比较目视倍率。");
+  }
+  const sharp = Object.values(screens).find(s => s.isClear);
+  if (sharp) hint("screen-focus", "success", sharp.statusTitle.replace("清晰", "精准合焦"), sharp.statusDetail);
+  const collimated = [...outgoing.values()].map(angles =>
+    angles.length >= 2 ? Math.max(...angles) - Math.min(...angles) : Infinity
+  ).find(spread => spread < 0.004);
+  if (collimated !== undefined) hint("collimated", "success", "平行光已达成",
+    collimated < 1e-9 ? "同一物点出射光线严格平行。" : "同一物点出射角跨度低于 0.004 rad。");
+  if (lastLens?.kind === "convex_lens" && path.filter(lens).length === 1 &&
+    source && !far && lastLens.xMm - source.xMm < focal(lastLens) && outgoing.has(lastLens.id))
+    hint("virtual-image", "info", "焦点以内（虚像区）", "像屏无实像，打开目视窗可观察正立放大虚像。");
+  if (sorted.length >= 2) {
+    if (maxCoaxialOffsetMm >= 2) hint("alignment", "warning", "请调节共轴高度", "检查器材中心相对导轨光轴的高度。");
+    else if (maxCoaxialOffsetMm === 0) hint("alignment", "info", "等高共轴", "主导轨器材中心均位于标准光轴。");
+  }
   return {
+    hints: hints.slice(0, 3),
     rays,
     screens,
     returnImage,
@@ -297,4 +354,29 @@ export function evaluateOptics(state: BenchState): OpticsResult {
       returnImage?.statusTitle ??
       "请放置光源与光学器材",
   };
+}
+
+function foldedReference(state: BenchState, main: Component[], splitter: Component | undefined, eyeX: number) {
+  if (!state.auxRailEnabled || !splitter || splitter.blocked ||
+    Math.abs((splitter.tiltDeg ?? 45) - 45) > 1e-6 ||
+    Math.abs(splitter.xMm - state.auxRailAnchorXMm) > 40) return;
+  const aux = state.components.filter(c => c.rail === "aux").sort((a, b) => a.xMm - b.xMm);
+  // Work outwards from the junction. The nearest opaque face is the visible reference.
+  const face = aux.find(c => ["steel_ruler", "light_source", "white_screen", "black_card", "plane_mirror"].includes(c.kind));
+  if (!face || face.kind === "black_card" || face.kind === "plane_mirror" ||
+      face.kind === "light_source" && face.lightOn === false) return;
+  if (main.some(c => c.xMm > splitter.xMm && c.xMm <= eyeX &&
+    ["black_card", "white_screen", "plane_mirror"].includes(c.kind))) return;
+
+  // In plan view the 45° surface satisfies z = x - splitter.xMm.
+  // Thus an offset junction still gives a +Z incident and a +X reflected ray.
+  const x = state.auxRailAnchorXMm;
+  const y = center(face);
+  if (Math.abs(y - center(splitter)) > splitter.radiusMm) return;
+  const corner: [number, number, number] = [x, y, x - splitter.xMm];
+  const rays: RaySegment3D[] = [
+    { startMm: [x, y, -face.xMm], endMm: corner, kind: "aux_reference", sourceGroup: 2, intensity: 1 },
+    { startMm: corner, endMm: [eyeX, y, corner[2]], kind: "aux_reference", sourceGroup: 2, intensity: 0.35 },
+  ];
+  return { rays, rulerDistanceMm: face.kind === "steel_ruler" ? face.xMm + eyeX - splitter.xMm : undefined };
 }

@@ -7,7 +7,7 @@ import { buildCarriageAndPost } from "../core/carriage";
  * 圆环带可变光阑 & 黑纸遮光片（WorkBuddy #2 领地）
  *
  * - aperture：黑色外圆环座 + 8 片交错排列的深灰金属虹膜叶片，
- *   中心通光孔径真实跟随 component.radiusMm（3–30 mm）实时缩放，
+ *   中心通光孔径真实跟随 component.radiusMm（3–32 mm）实时缩放，
  *   外环配一个可拨动的小黄铜调节拨杆。
  * - black_card：哑光深黑硬卡纸板 + 顶部银色长尾夹，侧面印极淡灰字「遮光黑纸」。
  *
@@ -17,7 +17,7 @@ import { buildCarriageAndPost } from "../core/carriage";
 
 const W = mmToWorld;
 
-const MAX_APERTURE_RADIUS_MM = 30; // 任务卡规定的可变孔径上限
+const MAX_APERTURE_RADIUS_MM = 32; // 任务卡规定的可变孔径上限
 const MIN_APERTURE_RADIUS_MM = 3;
 const RING_INNER_RADIUS_MM = 32;
 const RING_OUTER_RADIUS_MM = 46;

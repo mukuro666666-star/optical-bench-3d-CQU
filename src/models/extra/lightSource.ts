@@ -25,9 +25,8 @@ const W = mmToWorld;
 
 const PLATE_MIN_SIZE_MM = 105; // 任务卡要求的物屏板尺寸
 const PLATE_THICKNESS_MM = 5;
-const PLATE_EDGE_MARGIN_MM = 6; // 图案窗口距板边的最小留白
-const WINDOW_MIN_MM = 30;
-const WINDOW_RATIO = 2.6; // 窗口边长 = 物标高度 × 该比例
+const WINDOW_MM = 36;
+const WINDOW_CENTER_Y_MM = 3;
 const FACE_OFFSET_MM = 0.2; // 图案面浮在板面之外
 const STEM_LENGTH_MM = 8; // 立柱顶端到板下沿的连接杆长度
 
@@ -145,7 +144,7 @@ function createPatternTexture(
 
     const pxPerMm = size / windowMm;
     const toX = (p: number): number => (windowMm / 2 - p) * pxPerMm;
-    const toY = (q: number): number => ((windowMm + objectHeightMm) / 2 - q) * pxPerMm;
+    const toY = (q: number): number => (windowMm / 2 + WINDOW_CENTER_Y_MM - q) * pxPerMm;
     const line = (p1: number, q1: number, p2: number, q2: number): void => {
       ctx.beginPath();
       ctx.moveTo(toX(p1), toY(q1));
@@ -256,19 +255,11 @@ export function buildLightSourceMesh(component: BenchComponent, selected = false
   const mats = createSharedMaterials();
 
   const pattern: ObjectPattern = component.pattern ?? "arrow_f";
-  const objectHeightMm = clamp(component.objectHeightMm ?? 12, 0.1, 50);
+  const objectHeightMm = clamp(component.objectHeightMm ?? 6, 2.4, 12);
   const lit = component.lightOn !== false;
 
-  const plateSizeMm = Math.max(
-    PLATE_MIN_SIZE_MM,
-    objectHeightMm * 2 + 40,
-    component.radiusMm * 2 + 40
-  );
-  const windowMm = clamp(
-    Math.max(objectHeightMm * WINDOW_RATIO, WINDOW_MIN_MM),
-    WINDOW_MIN_MM,
-    plateSizeMm - 2 * PLATE_EDGE_MARGIN_MM - 12
-  );
+  const plateSizeMm = Math.max(PLATE_MIN_SIZE_MM, component.radiusMm * 2);
+  const windowMm = WINDOW_MM;
 
   const axisMm = OPTICAL_AXIS_Y_MM + component.heightOffsetMm;
   const zCenter = W(component.lateralOffsetMm);
@@ -282,12 +273,7 @@ export function buildLightSourceMesh(component: BenchComponent, selected = false
     })
   );
 
-  // 图案窗口中心：让物标（底端在光轴、向上 objectHeightMm）居中于窗口内
-  const winCenterMm = clamp(
-    axisMm + objectHeightMm / 2,
-    axisMm - plateSizeMm / 2 + windowMm / 2 + PLATE_EDGE_MARGIN_MM,
-    axisMm + plateSizeMm / 2 - windowMm / 2 - PLATE_EDGE_MARGIN_MM
-  );
+  const winCenterMm = axisMm + WINDOW_CENTER_Y_MM;
 
   // ---------- 黑色物屏板 ----------
   const plate = new THREE.Mesh(
@@ -346,7 +332,7 @@ export function buildLightSourceMesh(component: BenchComponent, selected = false
   group.add(stem);
 
   // ---------- 透明亚克力折弯支架（-X 侧） ----------
-  const ledYMm = axisMm + objectHeightMm / 2; // LED 对准物标中心
+  const ledYMm = winCenterMm;
   const legTopMm = Math.max(ledYMm + 16, plateBottomMm + 20);
   const footYMm = postTopMm - 5;
 

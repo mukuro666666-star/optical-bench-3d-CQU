@@ -33,7 +33,11 @@ export type ComponentKind =
 export type ObjectPattern = "arrow_f" | "crosshair" | "micro_grating";
 
 /** 导轨上单个已放置的器材实例 */
+export type Rail = "main" | "aux";
+export type StarterLayout = "empty" | "coaxial" | "single_convex" | "conjugate" | "autocollimation" | "parallel" | "concave_distance" | "concave_auto" | "microscope_base" | "telescope_base" | "galileo";
+
 export interface BenchComponent {
+  rail?: Rail;
   id: string;
   kind: ComponentKind;
   /** 显示名称，例如 "凸透镜 f=+100mm" */
@@ -42,7 +46,7 @@ export interface BenchComponent {
   xMm: number;
   /** 相对标准光轴中心的竖直高度偏移 (mm)，范围 [-35, +35]，用于等高共轴调节 */
   heightOffsetMm: number;
-  /** 相对标准光轴中心的横向偏移 (mm, Z 轴)，范围 [-30, +30]，默认 0 */
+  /** 相对标准光轴中心的横向偏移 (mm, Z 轴)，固定为 0，保留字段以兼容模型 */
   lateralOffsetMm: number;
   /** 通光/有效半径 (mm)，例如透镜 25 mm、白屏 65 mm、可变光阑 3–25 mm */
   radiusMm: number;
@@ -98,6 +102,10 @@ export interface TeamStandeeSpec {
 
 /** 整个实验台的完整状态（唯一数据源） */
 export interface BenchState {
+  placingPresetId: string | null;
+  auxRailEnabled: boolean;
+  auxRailAnchorXMm: number;
+  auxRailLengthMm: number;
   /** 光具座导轨总长 (mm)，支持 1000 / 1200 / 1500 / 2000 */
   railLengthMm: number;
   /** 当前导轨上的所有器材 */
@@ -137,7 +145,7 @@ export interface RaySegment3D {
   /** 终点 [xMm, yMm, zMm] */
   endMm: [number, number, number];
   /** 光线类别：正向主光、反射回光、虚像反向延长线 */
-  kind: "forward" | "reflected" | "virtual_extension";
+  kind: "forward" | "reflected" | "virtual_extension" | "aux_reference";
   /** 光线来源于物点中心(0) 还是物点顶端(1) 或远场平行光(2)，便于上色区分 */
   sourceGroup: 0 | 1 | 2;
   /** 相对光强 [0, 1]，受光阑截断或半反镜衰减影响 */
@@ -162,7 +170,7 @@ export interface ScreenImageResult {
   tipYmm: number;
   /** 横向放大率 m（负值表示倒立） */
   magnification: number;
-  /** 弥散斑直径 / 模糊度 (mm)，<= 0.45 mm 视为清晰 */
+  /** 弥散斑直径 / 模糊度 (mm)，<= 0.65 mm 视为清晰 */
   blurDiameterMm: number;
   /** 是否清晰 */
   isClear: boolean;
@@ -222,6 +230,7 @@ export interface EyepieceImageResult {
   fovHalfAngleRad: number;
   /** 若存在 45° 半反镜 + 钢尺，表示是否已开启双标尺对比模式 */
   hasRulerComparison: boolean;
+  rulerDistanceMm?: number;
   /** 目标图案类型 */
   targetKind: "arrow_f" | "grating" | "color_strip";
   /** 目标基础刻距或高度 (mm) */
@@ -233,7 +242,15 @@ export interface EyepieceImageResult {
 }
 
 /** 物理引擎 `evaluateOptics` 的完整输出 */
+export interface OpticalHint {
+  id: string;
+  level: "success" | "info" | "warning";
+  title: string;
+  detail: string;
+}
+
 export interface OpticsResult {
+  hints: OpticalHint[];
   /** 供 3D 场景渲染的所有发光光线段 */
   rays: RaySegment3D[];
   /** 每个白屏/毛玻璃 ID 对应的成像结果 */
@@ -289,6 +306,8 @@ export interface BenchSceneController {
 
 /** 3D 场景向主控/UI 发出的交互回调 */
 export interface SceneCallbacks {
+  onPlace(rail: Rail, xMm: number): void;
+  onCancelPlacement(): void;
   onSelectComponent(id: string | null): void;
   onMoveComponent(id: string, newXmm: number): void;
   onOpenObserver(target: ObserverTarget): void;
@@ -299,6 +318,10 @@ export type ComponentModelBuilder = (component: BenchComponent) => THREE.Group;
 
 /** 主控状态操作接口（供 UI 模块调用，不直接 mutate 状态） */
 export interface BenchActions {
+  setAuxRailEnabled(enabled: boolean): void;
+  setAuxRailAnchor(xMm: number): void;
+  cancelPlacement(): void;
+  placeAt(rail: Rail, xMm: number): void;
   getState(): BenchState;
   getOptics(): OpticsResult;
   setRailLength(lengthMm: number): void;
@@ -312,6 +335,6 @@ export interface BenchActions {
   setBackgroundMode(mode: BackgroundMode): void;
   setShowStandees(show: boolean): void;
   openObserver(target: ObserverTarget | null): void;
-  loadStarterLayout(layout: "empty" | "single_convex" | "autocollimation" | "microscope_base" | "telescope_base"): void;
+  loadStarterLayout(layout: StarterLayout): void;
   subscribe(listener: (state: BenchState, optics: OpticsResult) => void): () => void;
 }

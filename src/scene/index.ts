@@ -10,9 +10,11 @@ import {
   type SceneCallbacks,
   type BenchState,
   type CameraPreset,
+  type Rail,
 } from "../types";
 import { release, projection, loadStandees, tabletop } from "./surfaces";
 import { beams } from "./beams";
+import { locate, placementPreview } from "./placement";
 
 export function createBenchScene(
   container: HTMLElement,
@@ -38,6 +40,8 @@ export function createBenchScene(
   host.append(canvas, label);
   container.append(host);
   const controls = new OrbitControls(camera, canvas);
+  controls.screenSpacePanning = true;
+  controls.mouseButtons = { LEFT: T.MOUSE.ROTATE, MIDDLE: T.MOUSE.PAN, RIGHT: T.MOUSE.PAN };
   controls.maxPolarAngle = Math.PI * 0.488;
   controls.minDistance = 8;
   controls.maxDistance = 650;
@@ -91,9 +95,12 @@ export function createBenchScene(
   );
   void loadStandees(members, signal);
   let rail: T.Group | undefined,
+    auxRail: T.Group | undefined,
+    auxLength = 0,
     length = 0,
     rays = new T.Group(),
     state: BenchState | undefined;
+  const preview = placementPreview(scene);
   const cache = new Map<
     string,
     { mesh: T.Group; key: string; draw?: ReturnType<typeof projection> }
@@ -182,7 +189,8 @@ export function createBenchScene(
     y: number;
     startMm: number;
     plane: T.Plane;
-    grabX: number;
+    rail: Rail;
+    grab: number;
     moved: boolean;
   };
   let drag: Drag | undefined,
@@ -201,14 +209,45 @@ export function createBenchScene(
       ((1 - v.y) * host.clientHeight) / 2,
     );
   }
+  let hover: PointerEvent | undefined;
+  function updatePreview() {
+    if (!state?.placingPresetId || !rail || !hover) return;
+    camera.updateMatrixWorld();
+    pointRay(hover);
+    preview.update(caster, rail, auxRail, state);
+  }
+  controls.addEventListener("change", updatePreview);
+  canvas.addEventListener("pointerleave", () => { hover = undefined; preview.hide(); }, { signal });
+  canvas.addEventListener("contextmenu", e => e.preventDefault(), { signal });
+  document.addEventListener("keydown", e => {
+    if (e.key === "Escape" && state?.placingPresetId) {
+      e.preventDefault();
+      callbacks.onCancelPlacement();
+    }
+  }, { signal });
   canvas.addEventListener(
     "pointerdown",
     (e) => {
-      if (e.button !== 0 || !e.isPrimary) return;
+      if (!e.isPrimary) return;
+      if (state?.placingPresetId && (e.button === 0 || e.button === 2)) {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        if (e.button === 2) callbacks.onCancelPlacement();
+        else {
+          hover = e;
+          updatePreview();
+          const target = preview.candidate;
+          if (target?.valid) callbacks.onPlace(target.rail, target.xMm);
+        }
+        return;
+      }
+      if (e.button !== 0) return;
       const { id, point } = hit(e),
         c = state?.components.find((c) => c.id === id);
       const normal = camera.position.clone().sub(point);
-      normal.x = 0;
+      const dragRail = c?.rail ?? "main";
+      if (dragRail === "aux") normal.z = 0;
+      else normal.x = 0;
       normal.normalize();
       const plane = new T.Plane().setFromNormalAndCoplanarPoint(normal, point);
       drag = {
@@ -218,7 +257,8 @@ export function createBenchScene(
         y: e.clientY,
         startMm: c?.xMm ?? 0,
         plane,
-        grabX: point.x,
+        rail: dragRail,
+        grab: dragRail === "aux" ? -point.z : point.x,
         moved: false,
       };
       if (id) {
@@ -233,6 +273,11 @@ export function createBenchScene(
   canvas.addEventListener(
     "pointermove",
     (e) => {
+      hover = e;
+      if (state?.placingPresetId) {
+        updatePreview();
+        return;
+      }
       if (!drag || e.pointerId !== drag.pointer) return;
       const delta = new T.Vector2(e.clientX - drag.x, e.clientY - drag.y);
       drag.moved ||= delta.length() >= 5;
@@ -241,11 +286,12 @@ export function createBenchScene(
       pointRay(e);
       const position = caster.ray.intersectPlane(drag.plane, new T.Vector3());
       if (!position) return;
-      const value = drag.startMm + worldToMm(position.x - drag.grabX);
-      let low = 0,
-        high = state.railLengthMm;
+      const aux = drag.rail === "aux";
+      const value = drag.startMm + worldToMm((aux ? -position.z : position.x) - drag.grab);
+      let low = aux ? 60 : 0,
+        high = aux ? state.auxRailLengthMm : state.railLengthMm;
       for (const c of state.components)
-        if (c.id !== drag.id) {
+        if (c.id !== drag.id && (c.rail ?? "main") === drag.rail) {
           if (c.xMm < drag.startMm)
             low = Math.max(low, c.xMm + MIN_COMPONENT_GAP_MM);
           else high = Math.min(high, c.xMm - MIN_COMPONENT_GAP_MM);
@@ -324,16 +370,24 @@ export function createBenchScene(
     const c = state?.components.find(
       (c) => c.id === (drag?.id ?? state?.selectedId),
     );
-    label.hidden = !c;
-    if (c) {
-      const p = pixels(
-        world(c.xMm),
-        world(OPTICAL_AXIS_Y_MM + c.heightOffsetMm + c.radiusMm + 15),
-        world(c.lateralOffsetMm),
-      );
-      label.textContent = c.name + " · " + (c.xMm / 10).toFixed(2) + " cm";
-      label.style.transform =
-        "translate(" + p.x + "px," + p.y + "px) translate(-50%,-100%)";
+    const target = preview.candidate;
+    const component = c && (c.rail !== "aux" || state?.auxRailEnabled) ? c : undefined;
+    const selected = component && cache.get(component.id)?.mesh.position;
+    const anchor = target ? preview.labelPosition : selected && component && new T.Vector3(
+      selected.x, world(OPTICAL_AXIS_Y_MM + component.heightOffsetMm + component.radiusMm + 15), selected.z);
+    label.hidden = !anchor || (!!state?.placingPresetId && !target);
+    if (anchor && !label.hidden) {
+      const p = pixels(anchor.x, anchor.y, anchor.z);
+      if (target) {
+        const railName = target.rail === "main" ? "主导轨" : "副导轨";
+        const detail = target.valid ? "左键确认 / 右键或 Esc 取消" : "位置重叠，请移至空位";
+        label.textContent = `放置在 ${railName} ${(target.xMm / 10).toFixed(1)} cm · ${detail}`;
+      } else if (component) {
+        label.textContent = component.name + " · " + (component.xMm / 10).toFixed(2) + " cm";
+      }
+      label.style.background = target ? (target.valid ? "#116779ed" : "#973545ed") : "#223641ed";
+      const x = T.MathUtils.clamp(p.x, label.offsetWidth / 2 + 3, host.clientWidth - label.offsetWidth / 2 - 3);
+      label.style.transform = `translate(${x}px,${Math.max(label.offsetHeight + 4, p.y)}px) translate(-50%,-100%)`;
     }
     renderer.render(scene, camera);
     frame = requestAnimationFrame(animate);
@@ -363,6 +417,24 @@ export function createBenchScene(
         key.target.position.set(mid, 0, 0);
         preset("top_oblique");
       }
+      const auxSize = next.auxRailEnabled ? next.auxRailLengthMm : 0;
+      if (auxLength !== auxSize) {
+        if (auxRail) release(auxRail);
+        auxLength = auxSize;
+        auxRail = auxSize ? buildRailMesh(auxSize) : undefined;
+        if (auxRail) scene.add(auxRail);
+      }
+      if (auxRail) {
+        locate(auxRail, "aux", 0, next.auxRailAnchorXMm);
+        auxRail.updateMatrixWorld(true);
+      }
+      preview.sync(next.placingPresetId);
+      canvas.style.cursor = next.placingPresetId ? "crosshair" : "";
+      updatePreview();
+      // 给副轨和后移的立牌留足桌面纵深。
+      members.position.z = next.auxRailEnabled ? -world(Math.max(300, auxSize - 200)) : 0;
+      table.scale.z = next.auxRailEnabled ? 1 + Math.abs(members.position.z) / 130 : 1;
+      table.position.z = members.position.z / 2;
       const dark = next.backgroundMode === "dark",
         lab = next.backgroundMode === "lab";
       host.style.background = lab
@@ -377,13 +449,14 @@ export function createBenchScene(
       ambient.intensity = dark ? 0.7 : 2;
       key.intensity = dark ? 1.25 : 2.7;
       fill.intensity = dark ? 0.5 : 1.4;
-      const active = new Set(next.components.map((c) => c.id));
+      const visible = next.components.filter(c => c.rail !== "aux" || next.auxRailEnabled);
+      const active = new Set(visible.map(c => c.id));
       for (const [id, entry] of cache)
         if (!active.has(id)) {
           release(entry.mesh);
           cache.delete(id);
         }
-      for (const c of next.components) {
+      for (const c of visible) {
         const { xMm, ...appearance } = c,
           key = JSON.stringify([appearance, c.id === next.selectedId]);
         let entry = cache.get(c.id);
@@ -402,7 +475,7 @@ export function createBenchScene(
           };
           cache.set(c.id, entry);
         }
-        entry.mesh.position.x = world(xMm);
+        locate(entry.mesh, c.rail ?? "main", xMm, next.auxRailAnchorXMm, c.kind);
         entry.draw?.(optics.screens[c.id]);
       }
       release(rays);
@@ -422,12 +495,13 @@ export function createBenchScene(
     },
     focusComponent(id) {
       const c = state?.components.find((c) => c.id === id);
-      if (c)
+      const position = cache.get(id)?.mesh.position;
+      if (c && position)
         aim(
           controls.getAzimuthalAngle(),
           radians(18),
           40,
-          new T.Vector3(world(c.xMm), 1, 0),
+          new T.Vector3(position.x, 1, position.z),
         );
     },
     resetCamera() {
@@ -438,6 +512,7 @@ export function createBenchScene(
       cancelAnimationFrame(frame);
       observer.disconnect();
       controls.dispose();
+      preview.dispose();
       release(scene);
       key.shadow.dispose();
       renderer.dispose();

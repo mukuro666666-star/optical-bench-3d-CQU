@@ -30,6 +30,15 @@ function bend(r: Ray, c: Component) {
   r.sz -= (r.z - c.lateralOffsetMm) / focal(c);
 }
 export type Visit = (c: Component, r: Ray, reverse: boolean) => void;
+export function withinFace(c: Component, ray: Ray) {
+  const dy = Math.abs(ray.y - center(c));
+  const dz = Math.abs(ray.z - c.lateralOffsetMm);
+  if (c.kind === "white_screen" || c.kind === "ground_glass") {
+    const halfHeight = c.radiusMm * (c.kind === "white_screen" ? 1.22 : 1);
+    return dy <= halfHeight + 1e-8 && dz <= c.radiusMm + 1e-8;
+  }
+  return Math.hypot(dy, dz) <= c.radiusMm + 1e-8;
+}
 export function trace(
   ray: Ray,
   path: Component[],
@@ -47,9 +56,7 @@ export function trace(
   for (let i = 0; i >= 0 && i < path.length; i += dir) {
     const c = path[i];
     travel(c.xMm);
-    const inside =
-      Math.hypot(ray.y - center(c), ray.z - c.lateralOffsetMm) <=
-      c.radiusMm + 1e-8;
+    const inside = withinFace(c, ray);
     if (
       (lens(c) || c.kind === "aperture" || c.kind === "plane_mirror") &&
       !inside
@@ -59,7 +66,10 @@ export function trace(
       visit(c, ray, dir < 0);
       return;
     }
-    if (lens(c)) bend(ray, c);
+    if (lens(c)) {
+      bend(ray, c);
+      visit(c, ray, dir < 0);
+    }
     if (c.kind === "white_screen" || c.kind === "ground_glass") {
       visit(c, ray, dir < 0);
       if (c.kind === "white_screen") return;
@@ -119,6 +129,8 @@ export function pencil(
     u0 = 0,
     v0 = 0;
   const focus = new Map<string, number>();
+  const spreads = new Map<string, number>();
+  let slopePerMm = Infinity;
   let lastLensX: number | undefined,
     focusX = Infinity;
   for (const c of path) {
@@ -140,12 +152,19 @@ export function pencil(
       bend(chief, c);
       bend(edge, c);
       const spread = edge.sy - chief.sy;
+      slopePerMm = Math.abs(spread);
       focusX = Math.abs(spread) < 1e-10 ? Infinity : c.xMm - scale / spread;
       lastLensX = c.xMm;
     }
     focus.set(c.id, focusX);
+    spreads.set(c.id, slopePerMm);
     if (c.kind === "white_screen" || c.kind === "plane_mirror") break;
   }
   if (!Number.isFinite(radius)) radius = 25;
+  // Convert the slope difference per millimetre into the full pupil spread.
+  for (const [id, spread] of spreads) {
+    if (2 * radius * spread < 1e-4) focus.set(id, Infinity);
+  }
+  if (2 * radius * slopePerMm < 1e-4) focusX = Infinity;
   return { launch, radius, u0, v0, focus, focusX, lastLensX };
 }
